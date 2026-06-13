@@ -1,6 +1,7 @@
 ﻿import requests
 import json
 from colorama import init, Fore, Style
+from http_client import get, post, print_response
 
 init(autoreset=True)
 
@@ -21,9 +22,8 @@ def get_request():
                 params[key.strip()] = value.strip()
     
     try:
-        response = requests.get(url, params=params)
-        print(f"\n{Fore.GREEN}Статус-код: {response.status_code}{Style.RESET_ALL}")
-        print(f"{Fore.CYAN}Тело ответа:\n{response.text}{Style.RESET_ALL}")
+        response = get(url, params=params)
+        print_response(response)
     except requests.exceptions.RequestException as e:
         print(f"\n{Fore.RED}Ошибка запроса: {e}{Style.RESET_ALL}")
 
@@ -42,9 +42,8 @@ def post_request():
             return
     
     try:
-        response = requests.post(url, json=data)
-        print(f"\n{Fore.GREEN}Статус-код: {response.status_code}{Style.RESET_ALL}")
-        print(f"{Fore.CYAN}Тело ответа:\n{response.text}{Style.RESET_ALL}")
+        response = post(url, json_data=data)
+        print_response(response)
     except requests.exceptions.RequestException as e:
         print(f"\n{Fore.RED}Ошибка запроса: {e}{Style.RESET_ALL}")
 
@@ -52,17 +51,72 @@ def make_get_country_request(country: str) -> None:
     url = "https://countriesnow.space/api/v0.1/countries/population/q"
     params = {"country": country}
     
+    print_colored("\n╔═══════════════════════════════════════════════════════╗", Fore.GREEN)
+    print_colored(f"║  Информация о населении страны: {country}             ║", Fore.GREEN, Style.BRIGHT)
+    print_colored("╚═══════════════════════════════════════════════════════╝\n", Fore.GREEN)
+    
     try:
-        response = requests.get(url, params=params, timeout=15)
-        response.raise_for_status()
-        print(f"\n{Fore.GREEN}Статус-код: {response.status_code}{Style.RESET_ALL}")
-        print(f"{Fore.CYAN}Тело ответа:\n{json.dumps(response.json(), indent=2, ensure_ascii=False)}{Style.RESET_ALL}")
+        response = get(url, params=params, timeout=15)
+        data = response.json()
+        
+        if data.get("error") is False and "data" in data:
+            country_data = data["data"]
+            
+            print_colored(f"  Страна: {country_data.get('country', 'Неизвестно')}", Fore.CYAN, Style.BRIGHT)
+            print_colored(f"  Код: {country_data.get('code', 'Неизвестно')}", Fore.CYAN)
+            print_colored(f"  ISO3: {country_data.get('iso3', 'Неизвестно')}\n", Fore.CYAN)
+            
+            print_colored(f"  {'─'*50}", Fore.YELLOW)
+            print_colored(f"  История населения:", Fore.YELLOW, Style.BRIGHT)
+            print_colored(f"  {'─'*50}\n", Fore.YELLOW)
+            
+            population_counts = country_data.get("populationCounts", [])
+            
+            if population_counts:
+                print_colored(f"  {'Год':<10} {'Население':>20}", Fore.MAGENTA, Style.BRIGHT)
+                print_colored(f"  {'─'*32}", Fore.MAGENTA)
+                
+                for entry in population_counts:
+                    year = entry.get("year", "N/A")
+                    value = entry.get("value", 0)
+                    formatted_value = f"{value:,.0f}".replace(",", " ")
+                    print_colored(f"  {year:<10} {formatted_value:>20}", Fore.WHITE)
+                
+                print_colored(f"\n  {'─'*32}", Fore.MAGENTA)
+                print_colored(f"  Всего записей: {len(population_counts)}", Fore.MAGENTA)
+                
+                if len(population_counts) >= 2:
+                    first = population_counts[0].get("value", 0)
+                    last = population_counts[-1].get("value", 0)
+                    first_year = population_counts[0].get("year", "")
+                    last_year = population_counts[-1].get("year", "")
+                    change = last - first
+                    percent = ((last - first) / first * 100) if first > 0 else 0
+                    
+                    print_colored(f"\n  Изменение с {first_year} по {last_year} год:", Fore.CYAN, Style.BRIGHT)
+                    print_colored(f"    Начальное: {first:,.0f}".replace(",", " "), Fore.WHITE)
+                    print_colored(f"    Конечное:  {last:,.0f}".replace(",", " "), Fore.WHITE)
+                    if change >= 0:
+                        print_colored(f"    Изменение: +{change:,.0f} ({percent:+.2f}%)".replace(",", " "), Fore.GREEN)
+                    else:
+                        print_colored(f"    Изменение: {change:,.0f} ({percent:+.2f}%)".replace(",", " "), Fore.RED)
+            else:
+                print_colored(f"  Нет данных о населении", Fore.RED)
+            
+            print_colored(f"\n{'='*60}\n", Fore.GREEN)
+        
+        else:
+            print_colored(f"\n  Ошибка: {data.get('msg', 'Неизвестная ошибка')}", Fore.RED)
+    
     except requests.exceptions.Timeout:
-        print(f"\n{Fore.RED}Ошибка: запрос превысил время ожидания (15 секунд){Style.RESET_ALL}")
+        print_colored(f"\n  Ошибка: запрос превысил время ожидания (15 секунд)", Fore.RED)
+        print_colored(f"{'='*60}\n", Fore.GREEN)
     except requests.exceptions.RequestException as e:
-        print(f"\n{Fore.RED}Ошибка запроса: {e}{Style.RESET_ALL}")
+        print_colored(f"\n  Ошибка запроса: {e}", Fore.RED)
+        print_colored(f"{'='*60}\n", Fore.GREEN)
     except json.JSONDecodeError as e:
-        print(f"\n{Fore.RED}Ошибка парсинга JSON: {e}{Style.RESET_ALL}")
+        print_colored(f"\n  Ошибка парсинга JSON: {e}", Fore.RED)
+        print_colored(f"{'='*60}\n", Fore.GREEN)
 
 def get_random_dog():
     """Запрашивает случайное изображение собаки"""
@@ -73,8 +127,7 @@ def get_random_dog():
     print_colored("╚═══════════════════════════════════════════════════════╝\n", Fore.MAGENTA)
     
     try:
-        response = requests.get(url, timeout=15)
-        response.raise_for_status()
+        response = get(url, timeout=15)
         data = response.json()
         
         if data.get("status") == "success":
@@ -101,27 +154,24 @@ def main():
     
     while True:
         print_colored("\n--- Меню ---", Fore.YELLOW, Style.BRIGHT)
-        print("1. Выполнить GET-запрос")
-        print("2. Выполнить POST-запрос")
-        print("3. Сделать GET-запрос по стране (красивый вывод)")
-        print("4. Случайная собака")
-        print("5. Выход")
+        print("1. GET-запрос по URL")
+        print("2. Информация о стране")
+        print("3. Случайная собака")
+        print("0. Выход")
         
-        choice = input("\nВыберите действие (1-5): ").strip()
+        choice = input("\nВыберите действие (0-3): ").strip()
         
         if choice == '1':
             get_request()
         elif choice == '2':
-            post_request()
-        elif choice == '3':
             country = input("Введите страну: ").strip()
             if country:
                 make_get_country_request(country)
             else:
                 print("Страна не указана.")
-        elif choice == '4':
+        elif choice == '3':
             get_random_dog()
-        elif choice == '5':
+        elif choice == '0':
             print_colored("\n  До свидания!\n", Fore.CYAN, Style.BRIGHT)
             break
         else:
